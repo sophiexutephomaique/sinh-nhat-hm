@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quà cho Hồng Minh</title>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#140c26}
+#scene{position:relative;max-width:480px;height:100%;margin:0 auto;overflow:hidden;font-family:VT323,monospace}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#bubble{position:absolute;left:9%;right:9%;top:36%;padding:18px 10px;text-align:center;font-size:clamp(30px,9vw,44px);line-height:1.1;color:#3a1c4a;background:#fbe8cf;visibility:hidden;pointer-events:none;
+  box-shadow:0 -6px #3a1c4a,0 6px #3a1c4a,-6px 0 #3a1c4a,6px 0 #3a1c4a,0 12px #0008}
+#bubble::after{content:"";position:absolute;right:22%;top:calc(100% + 6px);width:18px;height:6px;background:#3a1c4a;box-shadow:6px 6px #3a1c4a,12px 12px #3a1c4a}
+#bubble.show{visibility:visible;animation:pop .5s steps(4)}
+@keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
+#hint{position:absolute;bottom:6px;width:100%;text-align:center;font-size:24px;color:#fbe8cf;pointer-events:none}
+</style>
+</head>
+<body>
+<main id="scene">
+  <canvas id="c" role="button" tabindex="0" aria-label="Mở hộp quà"></canvas>
+  <div id="bubble" aria-live="polite">Chúc Hồng Minh<br>tuổi mới<br>sạch đầu!!</div>
+  <p id="hint">▶ chạm vào hộp quà ◀</p>
+</main>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const bubble = document.getElementById('bubble'), hint = document.getElementById('hint');
+const W = 144;                       // số "ô pixel" theo chiều ngang
+let H, back, opened = false, openT = 0, confetti = [], balloons = [];
+const rand = (a, b) => a + Math.random() * (b - a);
+const PARTY = ['#e8735a','#f2b279','#9fd8b4','#b86b9e','#7f86d6','#d8c46a','#5fb3b3'];
+
+// ---- bút vẽ pixel ----
+const box = (g,x,y,w,h,c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+function oval(g,cx,cy,rx,ry,c){
+  for (let y = -ry; y <= ry; y++) {
+    const w = Math.round(rx * Math.sqrt(1 - (y*y)/((ry+.5)*(ry+.5))));
+    box(g, cx-w, cy+y, w*2+1, 1, c);
+  }
+}
+function trapezoid(g,cx,y,top,bottom,h,c){
+  for (let i = 0; i < h; i++) {
+    const w = Math.round(top + (bottom-top) * i/(h-1));
+    box(g, cx - Math.floor(w/2), y+i, w, 1, c);
+  }
+}
+function sprite(w,h,draw){           // vẽ hình rồi tự thêm viền 1 pixel
+  const a = document.createElement('canvas'); a.width = w; a.height = h;
+  draw(a.getContext('2d'));
+  const o = document.createElement('canvas'); o.width = w; o.height = h;
+  const g = o.getContext('2d');
+  g.drawImage(a,-1,0); g.drawImage(a,1,0); g.drawImage(a,0,-1); g.drawImage(a,0,1);
+  g.globalCompositeOperation = 'source-in'; box(g,0,0,w,h,'#140c26');
+  g.globalCompositeOperation = 'source-over'; g.drawImage(a,0,0);
+  return o;
+}
+
+// ---- phù thủy nhỏ ----
+const wizard = sprite(52,70, g => {
+  // mũ chóp gãy
+  trapezoid(g,23,7,3,19,14,'#5b3a8c');
+  box(g,17,4,6,3,'#5b3a8c'); box(g,14,6,4,4,'#5b3a8c'); box(g,13,9,2,3,'#5b3a8c');
+  box(g,14,18,19,3,'#d8a94a'); box(g,9,21,29,3,'#5b3a8c');
+  // mặt, tóc
+  oval(g,13,31,2,3,'#efbf98'); oval(g,33,31,2,3,'#efbf98');
+  oval(g,23,31,10,9,'#f6cba3');
+  box(g,13,24,21,4,'#4a2030');
+  for (let x = 13; x < 33; x += 4) box(g,x,28,2,2,'#4a2030');
+  box(g,19,31,2,3,'#140c26'); box(g,26,31,2,3,'#140c26');
+  box(g,20,36,1,1,'#a84f55'); box(g,21,37,5,1,'#a84f55'); box(g,26,36,1,1,'#a84f55');
+  box(g,17,35,2,1,'#e98f86'); box(g,28,35,2,1,'#e98f86');
+  // áo choàng, cà vạt
+  trapezoid(g,23,41,13,29,22,'#2f2a5c');
+  trapezoid(g,23,41,9,1,8,'#fbe8cf');
+  box(g,22,42,3,11,'#d9604c'); box(g,23,53,1,9,'#4a447f');
+  // tay, đũa
+  box(g,7,45,6,11,'#2f2a5c'); box(g,7,56,5,4,'#f6cba3');
+  box(g,33,45,7,7,'#2f2a5c'); box(g,38,48,5,4,'#f6cba3');
+  for (let i = 0; i < 10; i++) box(g,42+i*.8,47-i,2,2,'#c98a5a');
+  // chân
+  box(g,16,63,4,3,'#f6cba3'); box(g,26,63,4,3,'#f6cba3');
+  box(g,13,66,8,3,'#6e3b52'); box(g,26,66,8,3,'#6e3b52');
+});
+
+// ---- hộp quà ----
+const body = sprite(46,30, g => {
+  box(g,3,1,40,27,'#d9604c'); box(g,33,1,10,27,'#a9434a');
+  box(g,3,1,40,3,'#a9434a');
+  box(g,16,1,6,27,'#9fd8b4'); box(g,3,13,30,5,'#9fd8b4'); box(g,33,13,10,5,'#6fae93');
+  for (let x = 6; x < 32; x += 7) { box(g,x,7,2,2,'#f2b279'); box(g,x+2,23,2,2,'#f2b279'); }
+});
+const lid = sprite(50,26, g => {
+  oval(g,16,8,8,6,'#9fd8b4'); oval(g,33,8,8,6,'#9fd8b4');
+  oval(g,16,8,3,2,'#4f8f7c'); oval(g,33,8,3,2,'#4f8f7c');
+  box(g,2,16,46,8,'#e8735a'); box(g,2,22,46,2,'#a9434a');
+  box(g,21,16,8,8,'#9fd8b4'); oval(g,25,13,4,3,'#c4ebcf');
+});
+
+// ---- nền: trời, trăng, bụi cây ----
+function makeBackground(){
+  back = document.createElement('canvas'); back.width = W; back.height = H;
+  const g = back.getContext('2d');
+  ['#140c26','#1d1136','#2a1747','#3b1f55','#552a5f','#733a66']
+    .forEach((c,i) => box(g,0,Math.floor(i*H*.125),W,H,c));
+  const mx = 104, my = Math.round(H*.18);
+  g.globalAlpha = .12; oval(g,mx,my,36,36,'#f7c59a'); oval(g,mx,my,31,31,'#f7c59a'); g.globalAlpha = 1;
+  oval(g,mx,my,26,26,'#fbdcae');
+  oval(g,mx-9,my-6,6,5,'#eec295'); oval(g,mx+10,my+9,4,4,'#eec295'); oval(g,mx+7,my-13,3,2,'#eec295');
+  [['#1c4650',.62],['#1f6360',.72],['#14454a',.84]].forEach(([c,level]) => {
+    for (let x = -4; x < W+8; x += 7) {
+      const edge = Math.abs(x/W - .5) * 2;
+      const y = Math.round(H*(level - .13*edge*edge) + rand(-4,4));
+      oval(g,x,y,8,7,c); box(g,x-7,y,15,H,c);
+      for (let i = 0; i < 14; i++) box(g,x+rand(-6,5),y+rand(-4,30),2,1,['#2f8a78','#0f333b','#59b39a'][i%3]);
+    }
+  });
+  box(g,0,H-18,W,18,'#10323a');
+  for (let x = 0; x < W; x += 3) {
+    const h = Math.round(rand(3,10));
+    box(g,x,H-18-h,1,h,'#3f9c83'); box(g,x+1,H-15,1,2,'#2f8a78');
+  }
+}
+const stars = Array.from({length:34}, () => ({x:rand(3,W-3), y:rand(.01,.45), p:rand(0,6), big:Math.random()<.3}));
+
+function resize(){
+  const scene = cv.parentElement;
+  H = Math.round(W * scene.clientHeight / scene.clientWidth);
+  cv.width = W; cv.height = H;
+  ctx.imageSmoothingEnabled = false;
+  makeBackground();
+}
+
+function open(){
+  if (opened) return;
+  opened = true; openT = performance.now();
+  bubble.classList.add('show');
+  hint.textContent = '★ happy birthday ★';
+  const x = 106, y = H - 45;
+  confetti = Array.from({length:110}, (_,i) =>
+    ({x, y, vx:rand(-1.3,1.3), vy:rand(-2.6,-.6), c:PARTY[i%PARTY.length], p:rand(0,6)}));
+  balloons = Array.from({length:9}, (_,i) =>
+    ({x, y, tx:14 + (i*47)%118, ty:H*(.07 + ((i*3)%9)*.078), c:PARTY[i%PARTY.length], p:rand(0,6), wait:i*22}));
+}
+
+function balloon(b){
+  const x = Math.round(b.x), y = Math.round(b.y);
+  for (let i = 0; i < 18; i++) box(ctx, x + Math.round(Math.sin(i/3 + b.p)), y+10+i, 1, 1, '#fbe8cf');
+  oval(ctx,x,y,8,9,'#140c26'); oval(ctx,x,y,7,8,b.c);
+  box(ctx,x-1,y+9,3,2,b.c);
+  box(ctx,x-4,y-5,2,3,'#fff6e8'); box(ctx,x-3,y-6,2,1,'#fff6e8');
+}
+
+let last = 0;
+function loop(t){
+  const dt = Math.min((t - last) / 16.7, 3); last = t;   // tốc độ giống nhau trên mọi máy
+  ctx.drawImage(back,0,0);
+  stars.forEach(s => {
+    const x = Math.round(s.x), y = Math.round(s.y*H), on = Math.sin(t/900 + s.p) > 0;
+    box(ctx,x,y,1,1,'#fbe8cf');
+    if (on && s.big) { box(ctx,x-2,y,5,1,'#fbe8cf'); box(ctx,x,y-2,1,5,'#fbe8cf'); }
+  });
+  ctx.drawImage(wizard, 8, H-80);
+  const shake = !opened && t % 2000 < 400 ? (Math.floor(t/100)%2 ? 1 : -1) : 0;
+  ctx.drawImage(body, 83+shake, H-41);
+  const k = opened ? Math.min((t-openT)/900, 1) : 0;     // nắp bay lên
+  ctx.drawImage(lid, 81+shake+Math.round(k*3), H-64-Math.round(k*24));
+
+  balloons.forEach(b => {
+    if (b.wait > 0) { b.wait -= dt; return; }
+    const ease = .007 * dt;                               // số càng nhỏ bay càng chậm
+    b.x += (b.tx + Math.sin(t/1800 + b.p)*7 - b.x) * ease;
+    b.y += (b.ty + Math.cos(t/1500 + b.p)*5 - b.y) * ease;
+    balloon(b);
+  });
+  confetti.forEach(p => {
+    p.vy = Math.min(p.vy + .025*dt, .28);                 // rơi chậm
+    p.vx *= Math.pow(.98, dt);
+    p.x += (p.vx + Math.sin(t/600 + p.p)*.15) * dt;
+    p.y += p.vy * dt;
+    const flip = Math.sin(t/300 + p.p) > 0;
+    box(ctx,p.x,p.y,flip?2:1,flip?1:2,p.c);
+  });
+  confetti = confetti.filter(p => p.y < H);
+  requestAnimationFrame(loop);
+}
+
+cv.addEventListener('click', open);
+cv.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
+addEventListener('resize', resize);
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
